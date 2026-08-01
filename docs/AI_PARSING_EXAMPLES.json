@@ -1,0 +1,39 @@
+{
+  "examples": [
+    {
+      "input": "استلمت من أخي 500 ألف",
+      "transactions": [
+        {
+          "kind": "receipt",
+          "description": "استلام من الأخ",
+          "amount": 500000,
+          "paid_by": null,
+          "funding_source": null
+        }
+      ]
+    },
+    {
+      "input": "أبي دفع ١٠٠ ألف للكهربائي وأنا دفعت ٣ آلاف بترول من جيبي",
+      "transactions": [
+        {
+          "kind": "expense",
+          "description": "حق الكهربائي",
+          "amount": 100000,
+          "paid_by": "father",
+          "funding_source": "project"
+        },
+        {
+          "kind": "expense",
+          "description": "بترول",
+          "amount": 3000,
+          "paid_by": "user",
+          "funding_source": "personal"
+        }
+      ]
+    },
+    {
+      "input": "الإجمالي = 260,700 والمتبقي 35 ألف",
+      "transactions": []
+    }
+  ]
+}

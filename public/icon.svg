@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Albaraa Accounts">
+  <rect width="512" height="512" rx="80" fill="#047857"/>
+  <path d="M144 142h224v48H144zM144 232h224v48H144zM144 322h128v48H144z" fill="#ecfdf5"/>
+  <path d="M320 322h48v48h-48z" fill="#f59e0b"/>
+</svg>
