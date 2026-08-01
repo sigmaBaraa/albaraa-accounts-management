@@ -13,6 +13,11 @@ class SetupRequest extends FormRequest
         return User::doesntExist();
     }
 
+    protected function failedAuthorization(): void
+    {
+        abort(404);
+    }
+
     /**
      * @return array<string, mixed>
      */

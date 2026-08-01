@@ -29,11 +29,13 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
         $this->assertDatabaseHas('users', ['username' => 'albaraa']);
 
+        $this->get(route('setup.show'))->assertNotFound();
+
         $this->post(route('setup.store'), [
             'username' => 'second',
             'password' => 'password123',
             'password_confirmation' => 'password123',
-        ])->assertForbidden();
+        ])->assertNotFound();
 
         $this->assertDatabaseCount('users', 1);
     }
