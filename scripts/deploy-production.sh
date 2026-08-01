@@ -36,4 +36,9 @@ php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 
+find . -type d -exec chmod 755 {} +
+find . -type f -exec chmod 644 {} +
+chmod +x scripts/*.sh
+chown -R www-data:www-data storage bootstrap/cache database
+
 php artisan up
