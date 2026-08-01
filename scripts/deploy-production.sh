@@ -8,8 +8,22 @@ fi
 
 php artisan down --retry=60 || true
 
-git fetch origin main
-git reset --hard origin/main
+if [ -n "${RELEASE_ARCHIVE:-}" ]; then
+  tmp_dir="$(mktemp -d)"
+  tar -xzf "$RELEASE_ARCHIVE" -C "$tmp_dir"
+  find . -mindepth 1 -maxdepth 1 \
+    ! -name .env \
+    ! -name database \
+    ! -name storage \
+    ! -name vendor \
+    ! -name node_modules \
+    -exec rm -rf {} +
+  cp -a "$tmp_dir"/. .
+  rm -rf "$tmp_dir"
+else
+  git fetch origin main
+  git reset --hard origin/main
+fi
 
 composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
 npm ci

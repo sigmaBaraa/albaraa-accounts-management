@@ -1,6 +1,7 @@
 # GitHub Auto Deploy
 
 النشر التلقائي يعمل عبر GitHub Actions عند أي push إلى فرع `main`.
+الـ workflow يرسل أرشيف الكود إلى السيرفر عبر SSH، لذلك لا يحتاج السيرفر إلى صلاحية قراءة الريبو الخاص مباشرة.
 
 ## GitHub Secrets المطلوبة
 
@@ -26,11 +27,11 @@ php artisan key:generate --force
 php artisan migrate --force
 ```
 
-إذا كان الريبو private، تأكد أن السيرفر يستطيع تنفيذ `git fetch origin main`، مثلًا عبر deploy key في GitHub.
+لا تضع كلمة مرور SSH في GitHub Secrets. استخدم مفتاح SSH خاص بالنشر فقط.
 
 ## ماذا يحدث عند كل push
 
-GitHub Actions يتصل بالسيرفر عبر SSH ثم يشغل:
+GitHub Actions يضغط الكود، يرفعه إلى `/tmp/albaraa-release.tgz` على السيرفر، ثم يشغل:
 
 ```bash
 bash scripts/deploy-production.sh
