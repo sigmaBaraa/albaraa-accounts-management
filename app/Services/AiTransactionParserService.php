@@ -16,14 +16,66 @@ class AiTransactionParserService
      */
     public function parse(string $sourceText): array
     {
-        if (blank(config('services.gemini.key'))) {
-            return [
-                'ok' => false,
-                'message' => 'تعذر تحليل النص حاليًا. يمكنك المحاولة مرة أخرى أو إدخال العمليات يدويًا.',
-                'proposals' => [],
-            ];
+        if (filled(config('services.groq.key'))) {
+            return $this->parseWithGroq($sourceText);
         }
 
+        if (filled(config('services.gemini.key'))) {
+            return $this->parseWithGemini($sourceText);
+        }
+
+        return $this->fallbackOrFailure($sourceText);
+    }
+
+    /**
+     * @return array{ok: bool, message: string|null, proposals: array<int, array<string, mixed>>}
+     */
+    private function parseWithGroq(string $sourceText): array
+    {
+        try {
+            $response = Http::timeout(15)
+                ->withToken((string) config('services.groq.key'))
+                ->baseUrl(rtrim((string) config('services.groq.base_url'), '/'))
+                ->post('/chat/completions', [
+                    'model' => config('services.groq.model'),
+                    'messages' => [
+                        [
+                            'role' => 'system',
+                            'content' => $this->systemPrompt(),
+                        ],
+                        [
+                            'role' => 'user',
+                            'content' => $sourceText,
+                        ],
+                    ],
+                    'temperature' => 0,
+                    'response_format' => [
+                        'type' => 'json_schema',
+                        'json_schema' => [
+                            'name' => 'transaction_parse_result',
+                            'strict' => true,
+                            'schema' => $this->jsonSchema(),
+                        ],
+                    ],
+                ]);
+        } catch (ConnectionException) {
+            return $this->fallbackOrFailure($sourceText);
+        }
+
+        if (! $response->successful()) {
+            return $this->fallbackOrFailure($sourceText);
+        }
+
+        $decoded = json_decode((string) Arr::get($response->json(), 'choices.0.message.content'), true);
+
+        return $this->resultFromDecoded($decoded, $sourceText);
+    }
+
+    /**
+     * @return array{ok: bool, message: string|null, proposals: array<int, array<string, mixed>>}
+     */
+    private function parseWithGemini(string $sourceText): array
+    {
         try {
             $response = Http::timeout(15)
                 ->baseUrl(rtrim((string) config('services.gemini.base_url'), '/'))
@@ -56,6 +108,19 @@ class AiTransactionParserService
             $decoded = null;
         }
 
+        if (! is_array($decoded)) {
+            return $this->failure();
+        }
+
+        return $this->resultFromDecoded($decoded, $sourceText);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $decoded
+     * @return array{ok: bool, message: string|null, proposals: array<int, array<string, mixed>>}
+     */
+    private function resultFromDecoded(?array $decoded, string $sourceText): array
+    {
         if (! is_array($decoded)) {
             return $this->failure();
         }
@@ -256,6 +321,61 @@ class AiTransactionParserService
 النص:
 {$sourceText}
 PROMPT;
+    }
+
+    private function systemPrompt(): string
+    {
+        return 'حلل النص العربي/اليمني إلى JSON فقط حسب المخطط. تجاهل أسطر الإجمالي والمتبقي والناتج. لا تخمن مبلغًا غامضًا. كل المبالغ أعداد صحيحة بالريال اليمني. الأب يدفع دائمًا من أموال المشروع. المصروف الشخصي funding_source=personal.';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function jsonSchema(): array
+    {
+        return [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'properties' => [
+                'transactions' => [
+                    'type' => 'array',
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'properties' => [
+                            'kind' => ['type' => 'string', 'enum' => ['receipt', 'expense', 'reimbursement']],
+                            'description' => ['type' => 'string'],
+                            'amount' => ['type' => 'integer', 'minimum' => 1],
+                            'paid_by' => ['type' => ['string', 'null'], 'enum' => ['user', 'father', null]],
+                            'funding_source' => ['type' => ['string', 'null'], 'enum' => ['project', 'personal', null]],
+                            'contract_id' => ['type' => ['integer', 'null']],
+                            'occurred_at' => ['type' => ['string', 'null']],
+                            'notes' => ['type' => ['string', 'null']],
+                            'ai_confidence' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 100],
+                            'review_reason' => ['type' => 'string'],
+                            'amount_suggestions' => [
+                                'type' => 'array',
+                                'items' => ['type' => 'integer'],
+                            ],
+                        ],
+                        'required' => [
+                            'kind',
+                            'description',
+                            'amount',
+                            'paid_by',
+                            'funding_source',
+                            'contract_id',
+                            'occurred_at',
+                            'notes',
+                            'ai_confidence',
+                            'review_reason',
+                            'amount_suggestions',
+                        ],
+                    ],
+                ],
+            ],
+            'required' => ['transactions'],
+        ];
     }
 
     /**

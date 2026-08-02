@@ -15,7 +15,10 @@ class AiInputTest extends TestCase
     public function test_missing_gemini_key_returns_clear_message_without_saving(): void
     {
         $this->actingAs(User::factory()->create());
-        config(['services.gemini.key' => null]);
+        config([
+            'services.groq.key' => null,
+            'services.gemini.key' => null,
+        ]);
 
         $this->post(route('smart-input.preview'), [
             'source_text' => 'استلمت من أخي 500 ألف',
@@ -28,7 +31,10 @@ class AiInputTest extends TestCase
     public function test_valid_ai_preview_does_not_save_until_confirmed(): void
     {
         $this->actingAs(User::factory()->create());
-        config(['services.gemini.key' => 'test-key']);
+        config([
+            'services.groq.key' => null,
+            'services.gemini.key' => 'test-key',
+        ]);
 
         Http::fake([
             '*' => Http::response([
@@ -90,10 +96,67 @@ class AiInputTest extends TestCase
         ]);
     }
 
+    public function test_groq_ai_preview_uses_chat_completions_and_does_not_save_until_confirmed(): void
+    {
+        $this->actingAs(User::factory()->create());
+        config([
+            'services.groq.key' => 'groq-key',
+            'services.groq.model' => 'openai/gpt-oss-20b',
+            'services.groq.base_url' => 'https://api.groq.com/openai/v1',
+            'services.gemini.key' => 'test-key',
+        ]);
+
+        Http::fake([
+            'api.groq.com/openai/v1/chat/completions' => Http::response([
+                'choices' => [[
+                    'message' => [
+                        'content' => json_encode([
+                            'transactions' => [[
+                                'kind' => 'expense',
+                                'description' => 'دفعة كهربائي',
+                                'amount' => 100000,
+                                'paid_by' => 'user',
+                                'funding_source' => 'personal',
+                                'contract_id' => null,
+                                'occurred_at' => '2026-08-03T10:00',
+                                'notes' => null,
+                                'ai_confidence' => 92,
+                                'review_reason' => 'واضحة',
+                                'amount_suggestions' => [],
+                            ]],
+                        ], JSON_UNESCAPED_UNICODE),
+                    ],
+                ]],
+            ]),
+        ]);
+
+        $this->post(route('smart-input.preview'), [
+            'source_text' => '100 الف كهربائي',
+        ])->assertRedirect(route('smart-input.index'))
+            ->assertSessionHas('ai_proposals');
+
+        $proposal = session('ai_proposals')[0] ?? null;
+
+        $this->assertNotNull($proposal);
+        $this->assertSame('expense', $proposal['kind']);
+        $this->assertSame('دفعة كهربائي', $proposal['description']);
+        $this->assertSame(100000, $proposal['amount']);
+        $this->assertSame('user', $proposal['paid_by']);
+        $this->assertSame('personal', $proposal['funding_source']);
+        $this->assertDatabaseCount('transactions', 0);
+
+        Http::assertSent(fn ($request) => $request->url() === 'https://api.groq.com/openai/v1/chat/completions'
+            && $request->hasHeader('Authorization', 'Bearer groq-key')
+            && data_get($request->data(), 'response_format.type') === 'json_schema');
+    }
+
     public function test_ai_preview_defaults_missing_occurred_at_to_current_time(): void
     {
         $this->actingAs(User::factory()->create());
-        config(['services.gemini.key' => 'test-key']);
+        config([
+            'services.groq.key' => null,
+            'services.gemini.key' => 'test-key',
+        ]);
 
         Http::fake([
             '*' => Http::response([
@@ -186,7 +249,10 @@ class AiInputTest extends TestCase
     public function test_invalid_ai_json_fails_without_saving(): void
     {
         $this->actingAs(User::factory()->create());
-        config(['services.gemini.key' => 'test-key']);
+        config([
+            'services.groq.key' => null,
+            'services.gemini.key' => 'test-key',
+        ]);
 
         Http::fake(['*' => Http::response([
             'candidates' => [[
@@ -204,7 +270,10 @@ class AiInputTest extends TestCase
     public function test_ai_preview_falls_back_to_local_parser_when_gemini_quota_fails(): void
     {
         $this->actingAs(User::factory()->create());
-        config(['services.gemini.key' => 'test-key']);
+        config([
+            'services.groq.key' => null,
+            'services.gemini.key' => 'test-key',
+        ]);
 
         Http::fake(['*' => Http::response([
             'error' => ['message' => 'quota exceeded'],
