@@ -38,11 +38,11 @@ class AiTransactionParserService
                     ],
                 ]);
         } catch (ConnectionException) {
-            return $this->failure();
+            return $this->fallbackOrFailure($sourceText);
         }
 
         if (! $response->successful()) {
-            return $this->failure();
+            return $this->fallbackOrFailure($sourceText);
         }
 
         $payload = $response->json();
@@ -76,6 +76,114 @@ class AiTransactionParserService
             'message' => null,
             'proposals' => $proposals,
         ];
+    }
+
+    /**
+     * @return array{ok: bool, message: string|null, proposals: array<int, array<string, mixed>>}
+     */
+    private function fallbackOrFailure(string $sourceText): array
+    {
+        $proposals = $this->parseLocally($sourceText);
+
+        if ($proposals === []) {
+            return $this->failure();
+        }
+
+        return [
+            'ok' => true,
+            'message' => 'تم تحليل النص محليًا لأن خدمة التحليل الذكي غير متاحة مؤقتًا. يرجى مراجعة العملية قبل الحفظ.',
+            'proposals' => $proposals,
+        ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function parseLocally(string $sourceText): array
+    {
+        return collect(preg_split('/[\r\n؛]+/u', $sourceText) ?: [])
+            ->map(fn (string $line) => trim($line))
+            ->filter()
+            ->reject(fn (string $line) => preg_match('/(الإجمالي|الاجمالي|المتبقي|يتبقى|الناتج)/u', $line) === 1)
+            ->map(fn (string $line) => $this->localProposalFromLine($line, $sourceText))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function localProposalFromLine(string $line, string $sourceText): ?array
+    {
+        if (! preg_match('/(?P<number>[0-9٠-٩][0-9٠-٩٬,]*)\s*(?P<unit>الف|ألف|الاف|آلاف|مليون|ملايين)?/u', $line, $match, PREG_OFFSET_CAPTURE)) {
+            return null;
+        }
+
+        $amount = $this->integerFromArabicDigits($match['number'][0]);
+        $unit = $match['unit'][0] ?? '';
+
+        if (in_array($unit, ['الف', 'ألف', 'الاف', 'آلاف'], true)) {
+            $amount *= 1000;
+        } elseif (in_array($unit, ['مليون', 'ملايين'], true)) {
+            $amount *= 1000000;
+        }
+
+        if ($amount < 1) {
+            return null;
+        }
+
+        $description = trim(str_replace($match[0][0], '', $line));
+        $description = preg_replace('/\s+/u', ' ', $description) ?: '';
+
+        $kind = Transaction::KIND_EXPENSE;
+        if (preg_match('/(استلم|استلام|وصلني|دخل|دفعة من العميل|من العميل)/u', $line) === 1) {
+            $kind = Transaction::KIND_RECEIPT;
+        } elseif (preg_match('/(تعويض|مرتجع|استرجاع|رجع لي|رد لي|سدد لي)/u', $line) === 1) {
+            $kind = Transaction::KIND_REIMBURSEMENT;
+        }
+
+        $paidBy = null;
+        $fundingSource = null;
+        if ($kind === Transaction::KIND_EXPENSE) {
+            $paidBy = preg_match('/(الوالد|ابي|أبي|ابوي|أبوي)/u', $line) === 1
+                ? Transaction::PAID_BY_FATHER
+                : Transaction::PAID_BY_USER;
+            $fundingSource = $paidBy === Transaction::PAID_BY_FATHER || preg_match('/(من المشروع|من الصندوق|تحويل|حساب المشروع)/u', $line) === 1
+                ? Transaction::FUNDING_PROJECT
+                : Transaction::FUNDING_PERSONAL;
+        }
+
+        return $this->normalizeProposal([
+            'kind' => $kind,
+            'description' => $description !== '' ? $description : $line,
+            'amount' => $amount,
+            'paid_by' => $paidBy,
+            'funding_source' => $fundingSource,
+            'occurred_at' => now(config('app.timezone'))->format('Y-m-d\TH:i'),
+            'ai_confidence' => 70,
+            'review_reason' => 'تم استخراج العملية محليًا من نص واضح. يرجى مراجعتها قبل الحفظ.',
+        ], $sourceText);
+    }
+
+    private function integerFromArabicDigits(string $value): int
+    {
+        $normalized = strtr($value, [
+            '٠' => '0',
+            '١' => '1',
+            '٢' => '2',
+            '٣' => '3',
+            '٤' => '4',
+            '٥' => '5',
+            '٦' => '6',
+            '٧' => '7',
+            '٨' => '8',
+            '٩' => '9',
+            '٬' => '',
+            ',' => '',
+        ]);
+
+        return (int) preg_replace('/\D+/', '', $normalized);
     }
 
     /**

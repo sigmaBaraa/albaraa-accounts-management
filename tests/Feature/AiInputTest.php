@@ -201,6 +201,31 @@ class AiInputTest extends TestCase
         $this->assertDatabaseCount('transactions', 0);
     }
 
+    public function test_ai_preview_falls_back_to_local_parser_when_gemini_quota_fails(): void
+    {
+        $this->actingAs(User::factory()->create());
+        config(['services.gemini.key' => 'test-key']);
+
+        Http::fake(['*' => Http::response([
+            'error' => ['message' => 'quota exceeded'],
+        ], 429)]);
+
+        $this->post(route('smart-input.preview'), [
+            'source_text' => '100 الف كهربائي',
+        ])->assertRedirect(route('smart-input.index'))
+            ->assertSessionHas('ai_proposals');
+
+        $proposal = session('ai_proposals')[0] ?? null;
+
+        $this->assertNotNull($proposal);
+        $this->assertSame('expense', $proposal['kind']);
+        $this->assertSame('كهربائي', $proposal['description']);
+        $this->assertSame(100000, $proposal['amount']);
+        $this->assertSame('user', $proposal['paid_by']);
+        $this->assertSame('personal', $proposal['funding_source']);
+        $this->assertDatabaseCount('transactions', 0);
+    }
+
     public function test_ai_confirm_rolls_back_when_one_operation_fails(): void
     {
         $this->actingAs(User::factory()->create());
