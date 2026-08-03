@@ -2,13 +2,17 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\Transaction;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 class TransactionWriteService
 {
-    public function __construct(private readonly AccountingSummaryService $summaryService) {}
+    public function __construct(
+        private readonly AccountingSummaryService $summaryService,
+        private readonly AuditLogService $auditLogService,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -18,7 +22,16 @@ class TransactionWriteService
         $data = $this->normalize($data);
         $this->guardReimbursement($data);
 
-        return Transaction::create($data);
+        $transaction = Transaction::create($data);
+
+        $this->auditLogService->record(
+            AuditLog::ACTION_CREATED,
+            $transaction,
+            null,
+            $this->auditLogService->snapshot($transaction),
+        );
+
+        return $transaction;
     }
 
     /**
@@ -26,11 +39,21 @@ class TransactionWriteService
      */
     public function update(Transaction $transaction, array $data): Transaction
     {
+        $before = $this->auditLogService->snapshot($transaction);
         $data = $this->normalize($data, $transaction);
         $this->guardReimbursement($data, $transaction);
         $transaction->update($data);
 
-        return $transaction->refresh();
+        $transaction = $transaction->refresh();
+
+        $this->auditLogService->record(
+            AuditLog::ACTION_UPDATED,
+            $transaction,
+            $before,
+            $this->auditLogService->snapshot($transaction),
+        );
+
+        return $transaction;
     }
 
     /**

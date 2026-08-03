@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreTransactionRequest;
 use App\Http\Requests\UpdateTransactionRequest;
+use App\Models\AuditLog;
 use App\Models\Contract;
 use App\Models\Transaction;
 use App\Services\AccountingSummaryService;
+use App\Services\AuditLogService;
 use App\Services\TransactionWriteService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,9 +67,18 @@ class TransactionController extends Controller
         return redirect()->route('transactions.index')->with('status', 'تم تحديث العملية.');
     }
 
-    public function destroy(Transaction $transaction): RedirectResponse
+    public function destroy(Transaction $transaction, AuditLogService $auditLogService): RedirectResponse
     {
+        $before = $auditLogService->snapshot($transaction);
         $transaction->delete();
+        $transaction = $transaction->refresh();
+
+        $auditLogService->record(
+            AuditLog::ACTION_DELETED,
+            $transaction,
+            $before,
+            $auditLogService->snapshot($transaction),
+        );
 
         return back()->with('status', 'تم نقل العملية إلى سلة المحذوفات.');
     }

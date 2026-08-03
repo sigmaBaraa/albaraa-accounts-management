@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\DashboardController;
@@ -32,6 +33,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/trash', [TrashController::class, 'index'])->name('trash.index');
     Route::post('/trash/{transaction}/restore', [TrashController::class, 'restore'])->name('trash.restore');
     Route::delete('/trash/{transaction}', [TrashController::class, 'forceDelete'])->name('trash.force-delete');
+    Route::get('/audit-logs', AuditLogController::class)->name('audit-logs.index');
 
     Route::get('/account', [AccountController::class, 'index'])->name('account.index');
     Route::patch('/account', [AccountController::class, 'update'])->name('account.update');
