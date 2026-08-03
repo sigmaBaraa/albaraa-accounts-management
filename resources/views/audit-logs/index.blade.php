@@ -73,6 +73,21 @@
             ->values()
             ->all();
     };
+
+    $amountField = function (?array $before, ?array $after): ?string {
+        $before ??= [];
+        $after ??= [];
+
+        if (array_key_exists('amount', $before) || array_key_exists('amount', $after)) {
+            return 'amount';
+        }
+
+        if (array_key_exists('total_amount', $before) || array_key_exists('total_amount', $after)) {
+            return 'total_amount';
+        }
+
+        return null;
+    };
 @endphp
 
 <x-layouts.app :page-title="$pageTitle">
@@ -121,10 +136,11 @@
                 @php
                     $fields = $changedFields($log->before_values, $log->after_values);
                     $isDelete = $log->action === AuditLog::ACTION_FORCE_DELETED;
+                    $moneyField = $amountField($log->before_values, $log->after_values);
                 @endphp
 
                 <article class="app-panel overflow-hidden">
-                    <div class="grid gap-4 px-4 py-4 lg:grid-cols-[150px_130px_1fr_150px] lg:items-center">
+                    <div class="grid gap-4 px-4 py-4 lg:grid-cols-[150px_130px_1fr_260px_110px] lg:items-center">
                         <time class="amount text-sm font-black text-slate-500">{{ $log->created_at->format('Y-m-d H:i') }}</time>
                         <div class="flex flex-wrap gap-2">
                             <span class="status-pill {{ in_array($log->action, [AuditLog::ACTION_DELETED, AuditLog::ACTION_FORCE_DELETED], true) ? 'status-red' : 'status-green' }}">
@@ -137,6 +153,16 @@
                             <p class="mt-1 text-xs font-bold text-slate-500">
                                 {{ $log->user?->name ?? 'النظام' }} · {{ $log->ip_address ?? '-' }}
                             </p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2">
+                            <div>
+                                <p class="text-[11px] font-black text-slate-500">المبلغ قبل</p>
+                                <p class="amount mt-1 text-sm font-black text-slate-800">{{ $moneyField ? $valueLabel($moneyField, $log->before_values[$moneyField] ?? null) : '-' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[11px] font-black text-slate-500">المبلغ بعد</p>
+                                <p class="amount mt-1 text-sm font-black text-emerald-800">{{ $moneyField ? $valueLabel($moneyField, $log->after_values[$moneyField] ?? null) : '-' }}</p>
+                            </div>
                         </div>
                         <p class="text-sm font-black text-slate-500">{{ count($fields) }} تغيير</p>
                     </div>

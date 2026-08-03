@@ -82,6 +82,8 @@ class AuditLogTest extends TestCase
         $this->get(route('audit-logs.index'))
             ->assertOk()
             ->assertSee('سجل التدقيق')
-            ->assertSee('تم إنشاء سمنت');
+            ->assertSee('تم إنشاء سمنت')
+            ->assertSee('المبلغ قبل')
+            ->assertSee('المبلغ بعد');
     }
 }
