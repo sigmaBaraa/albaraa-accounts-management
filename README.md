@@ -1,89 +1,46 @@
 # Albaraa Accounts Management System
 
-تطبيق Laravel عربي باتجاه RTL لإدارة حسابات مشروع تشطيب عمارة واحدة. النظام لحساب مستخدم واحد فقط، ولا يحتوي على تسجيل عام أو إدارة مشاريع متعددة.
+An Arabic RTL **Laravel 12** financial and contract-accounting web application designed for single-owner construction-finishing project tracking, featuring strict transaction validation, an immutable change audit log, Excel/CSV export, and optional AI-assisted smart transaction parsing (`Groq` with local deterministic fallback).
 
-## المتطلبات
+## Stack & Key Features
 
-- PHP 8.3 أو أحدث مع امتدادات `curl`, `fileinfo`, `mbstring`, `openssl`, `pdo_sqlite`, `pdo_mysql`, `zip`, `gd`
-- Composer
-- Node.js و npm
-- SQLite للتطوير والاختبار
+- **Backend & UI:** Laravel 12 (`PHP 8.2+`), Blade, Tailwind CSS 4, Alpine.js, Vite 7, SQLite / MySQL
+- **Exports & Parsing:** `phpoffice/phpspreadsheet` for spreadsheet exports; optional `Groq` API integration (`AiTransactionParserService`) with deterministic local fallback
+- **Accounting Integrity & Auditability:**
+  - Single-owner initial setup (`SetupController`) that locks setup registration once the primary account is created
+  - Transactional database writes (`DB::transaction`) and explicit `Rule::in` enum validation (`SmartInputController`, `StoreTransactionRequest`)
+  - Dedicated `AuditLog` tracking before/after amounts across contract, transaction, and trash/restore operations
+  - Session regeneration on login/logout (`AuthController`)
+- **Automated Test Suite:** Feature and unit tests covering authentication, contracts, transactions, search/trash/exports, audit logs, and smart input parsing (`tests/Feature/*`, `tests/Unit/*`)
 
-## التثبيت المحلي
+## Local Setup
 
-```bash
-composer install
-npm install
-cp .env.example .env
-php artisan key:generate
-touch database/database.sqlite
-php artisan migrate
-npm run build
-php artisan serve
-```
+1. **Install dependencies and initialize environment:**
 
-افتح التطبيق ثم أنشئ الحساب الأول من صفحة الإعداد. بعد إنشاء الحساب الأول يتم إغلاق صفحة الإعداد تلقائيًا وتنتقل إلى تسجيل الدخول.
+   ```bash
+   composer install
+   npm install
+   cp .env.example .env
+   php artisan key:generate
+   ```
 
-## إعداد SQLite
+2. **Prepare SQLite database and run migrations:**
 
-في `.env`:
+   ```bash
+   touch database/database.sqlite
+   php artisan migrate
+   npm run build
+   php artisan serve
+   ```
 
-```env
-DB_CONNECTION=sqlite
-```
+   Open the app in your browser to create the initial single-owner account (setup closes automatically afterward).
 
-تأكد من وجود الملف:
+3. **Run the test suite:**
 
-```bash
-touch database/database.sqlite
-```
+   ```bash
+   php artisan test
+   ```
 
-## إعداد MySQL لاحقًا
+## License
 
-على سيرفر Ubuntu/Contabo يمكن تغيير إعدادات قاعدة البيانات في `.env`:
-
-```env
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=albaraa_accounts
-DB_USERNAME=your_user
-DB_PASSWORD=your_password
-```
-
-ثم شغّل:
-
-```bash
-php artisan migrate --force
-```
-
-## Gemini API
-
-الإدخال اليدوي يعمل دون مفتاح. لتفعيل الإدخال الذكي، أضف المفتاح في `.env`:
-
-```env
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-3.6-flash
-GEMINI_BASE_URL=https://generativelanguage.googleapis.com
-```
-
-لا يتم إرسال المفتاح إلى المتصفح، ولا تحفظ نتائج الذكاء الاصطناعي قبل المراجعة والاعتماد.
-
-## الاختبارات والتحقق
-
-```bash
-php artisan migrate:fresh --env=testing
-php artisan test
-./vendor/bin/pint --test
-npm run build
-bash scripts/verify.sh
-```
-
-## النسخ الاحتياطي
-
-احفظ نسخة دورية من:
-
-- قاعدة البيانات، خصوصًا `database/database.sqlite` عند استخدام SQLite.
-- ملف `.env` لأنه يحتوي على إعدادات التطبيق ومفتاح التشفير ومفتاح Gemini إن وجد.
-
-لا تحفظ `.env` أو قاعدة بيانات الإنتاج داخل Git.
+Licensed under the [MIT License](LICENSE).
